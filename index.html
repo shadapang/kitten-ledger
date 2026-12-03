@@ -72,8 +72,8 @@ async function load(){
   document.getElementById('updated').textContent='加载中…';
   try{
     var r=await fetch(API+'?t='+Date.now(),{headers:{'Accept':'application/vnd.github+json'}});
-    if(!r.ok) throw new Error('HTTP '+r.status);
-    var list=await r.json();
+    // 404 = reports 目录还没建（她还没上报过），当"暂无数据"处理，不是错误
+    var list = (r.status===404) ? [] : (r.ok ? await r.json() : (function(){throw new Error('HTTP '+r.status);})());
     var files=(list||[]).filter(function(f){return /\.json$/.test(f.name);})
                         .sort(function(a,b){return a.name<b.name?1:-1;});   // 日期倒序
     if(!files.length){
