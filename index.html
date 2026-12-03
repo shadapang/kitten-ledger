@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#ffe9f0">
+<title>🐱 小猫消消乐 · 积分台账</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐱</text></svg>">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{min-height:100vh;background:linear-gradient(180deg,#fff6ea 0%,#ffe9f0 100%);
+  font-family:system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;
+  color:#5b4636;padding:16px 12px 40px}
+.wrap{width:min(720px,96vw);margin:0 auto}
+h1{font-size:20px;margin-bottom:4px}
+.sub{font-size:12px;color:#c9a38a;margin-bottom:16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin-bottom:18px}
+.card{background:#fffdf8;border-radius:14px;box-shadow:0 4px 16px rgba(214,126,104,.14);padding:10px 8px;text-align:center}
+.card i{display:block;font-style:normal;font-size:11px;color:#a88b74;margin-bottom:3px}
+.card b{font-size:20px;color:#e85d75;font-variant-numeric:tabular-nums}
+.card small{display:block;font-size:10px;color:#c9a38a;margin-top:2px}
+h2{font-size:15px;margin:22px 0 10px;padding-left:10px;border-left:4px solid #ff8fab}
+table{width:100%;border-collapse:collapse;background:#fffdf8;border-radius:14px;overflow:hidden;
+  box-shadow:0 4px 16px rgba(214,126,104,.14);font-size:13px}
+th,td{padding:9px 8px;text-align:right;border-bottom:1px solid #f5e6d8}
+th{background:#fdf1e2;color:#a88b74;font-weight:700;font-size:11px}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{border-bottom:none}
+tbody tr:nth-child(even){background:#fffaf4}
+td{font-variant-numeric:tabular-nums}
+.snack{color:#e85d75;font-weight:700}
+.empty{background:#fffdf8;border-radius:14px;padding:28px 16px;text-align:center;color:#a88b74;
+  box-shadow:0 4px 16px rgba(214,126,104,.14);font-size:14px}
+.empty b{display:block;font-size:32px;margin-bottom:8px}
+.foot{margin-top:18px;font-size:11px;color:#c9a38a;text-align:center;line-height:1.7}
+.pill{display:inline-block;background:#ffd6e0;color:#c2456a;border-radius:99px;padding:2px 10px;font-size:11px;font-weight:700}
+.refresh{border:none;background:#ffd6e0;color:#c2456a;border-radius:10px;padding:7px 14px;
+  font-size:13px;font-weight:700;cursor:pointer;margin-bottom:14px}
+.err{background:#fff0f0;border:1px solid #ffb3b3;color:#c0392b;border-radius:12px;
+  padding:12px;font-size:13px;margin-bottom:14px;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🐱 小猫消消乐 · 积分台账</h1>
+  <div class="sub">她攒分，你在这看 · 兑零食报账处</div>
+
+  <div class="err" id="err"></div>
+  <button class="refresh" onclick="load()">↻ 刷新</button>
+
+  <div id="latest"></div>
+
+  <h2>📅 每日记录</h2>
+  <div id="history"></div>
+
+  <div class="foot">
+    数据来自游戏每次启动与游玩时的上报 · 每天一个快照文件<br>
+    <span class="pill" id="updated">加载中…</span>
+  </div>
+</div>
+
+<script>
+var API='https://api.github.com/repos/shadapang/kitten-ledger/contents/reports';
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+
+function showErr(m){var e=document.getElementById('err');e.style.display='block';e.textContent=m;}
+
+async function load(){
+  var err=document.getElementById('err');err.style.display='none';
+  document.getElementById('updated').textContent='加载中…';
+  try{
+    var r=await fetch(API+'?t='+Date.now(),{headers:{'Accept':'application/vnd.github+json'}});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    var list=await r.json();
+    var files=(list||[]).filter(function(f){return /\.json$/.test(f.name);})
+                        .sort(function(a,b){return a.name<b.name?1:-1;});   // 日期倒序
+    if(!files.length){
+      document.getElementById('latest').innerHTML=
+        '<div class="empty"><b>🕐</b>还没有上报记录<br>她打开游戏玩一会儿就有了</div>';
+      document.getElementById('history').innerHTML='';
+      document.getElementById('updated').textContent='暂无数据';
+      return;
+    }
+    var rows=[];
+    for(var i=0;i<files.length;i++){
+      var fr=await fetch(files[i].download_url+'?t='+Date.now());
+      if(!fr.ok) continue;
+      rows.push(await fr.json());
+    }
+    rows.sort(function(a,b){return (a.date<b.date)?1:-1;});
+    render(rows);
+  }catch(e){
+    showErr('加载失败：'+e.message+'（可能 GitHub 暂时不通，或上报还没开始）');
+    document.getElementById('updated').textContent='加载失败';
+  }
+}
+
+function render(rows){
+  var last=rows[0];
+  var snacks=parseInt(last.stamps||0,10)||0;
+  document.getElementById('latest').innerHTML=
+    '<div class="cards">'+
+      card('得分', last.score||0, '最佳 '+(last.best||0))+
+      card('最高连击', 'x'+(last.maxcombo||1), '累计消除 '+(last.cleared||0))+
+      card('大嘟嘟', last.dudus||0, '面馆攒的')+
+      card('面碗 🍜', snacks, '可兑换零食')+
+    '</div>';
+
+  var h='<table><thead><tr><th>日期</th><th>得分</th><th>最佳</th><th>连击</th><th>消除</th><th>嘟嘟</th><th>面碗</th></tr></thead><tbody>';
+  for(var i=0;i<rows.length;i++){
+    var r=rows[i];
+    h+='<tr><td>'+esc(r.date||'-')+'</td>'+
+       '<td>'+esc(r.score||0)+'</td>'+
+       '<td>'+esc(r.best||0)+'</td>'+
+       '<td>x'+esc(r.maxcombo||1)+'</td>'+
+       '<td>'+esc(r.cleared||0)+'</td>'+
+       '<td>'+esc(r.dudus||0)+'</td>'+
+       '<td class="snack">'+esc(r.stamps||0)+'</td></tr>';
+  }
+  h+='</tbody></table>';
+  document.getElementById('history').innerHTML=h;
+  document.getElementById('updated').textContent=
+    '共 '+rows.length+' 天 · 最新 '+esc(last.date||'-');
+}
+
+function card(label,val,sub){
+  return '<div class="card"><i>'+label+'</i><b>'+esc(val)+'</b><small>'+esc(sub)+'</small></div>';
+}
+
+load();
+setInterval(load, 60000);   // 每分钟自动刷一次
+</script>
+</body>
+</html>
